@@ -10,5 +10,16 @@
     ],
     "rust-analyzer.server.extraEnv": {
         "PATH": "/opt/homebrew/opt/rustup/bin:${env:PATH}"
-    }
+    },
+    "editor.quickSuggestions": {
+        "other": "on",
+        "comments": "off",
+        "strings": "off"
+    },
+    "editor.suggestOnTriggerCharacters": true,
+    "editor.inlayHints.enabled": "on",
+    "rust-analyzer.inlayHints.typeHints.enable": true,
+    "rust-analyzer.inlayHints.parameterHints.enable": true,
+    "rust-analyzer.inlayHints.chainingHints.enable": true,
+    "editor.inlineSuggest.enabled": true
 }
