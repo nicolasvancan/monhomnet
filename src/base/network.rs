@@ -6,7 +6,8 @@ use std::{
 
 // Constants for the neural network
 // Regarding connections
-use super::neuron::{Neuron, NeuronType, Position, Synapse};
+use super::neuron::{Neuron, NeuronType, Synapse};
+use super::space::Position;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
 const MAX_DISTANCE: f32 = 100.0; // Maximum distance for synapse connection
@@ -15,12 +16,18 @@ const DEFAULT_CREATION_WEIGHT: f32 = 0.5; // Default weight for synapse creation
 const MIN_CONNECTION_WEIGHT: f32 = 0.1; // Minimum weight for synapse creation
 const MAX_CONNECTION_WEIGHT: f32 = 1.0; // Maximum weight for synapse creation
 
+pub enum NetworkMode {
+    Training,
+    Inference,
+}
+
 pub struct NeuralNetwork {
     neurons: Vec<Neuron>,
     synapses: Vec<Synapse>,
     input_neurons: HashSet<u32>,
     output_neurons: HashSet<u32>,
     connections: HashMap<u32, Vec<u32>>, // A map that holds the connections between neurons, where the key is the source neuron and the value is a vector of target neurons
+    mode: NetworkMode,
 }
 
 impl NeuralNetwork {
@@ -31,7 +38,12 @@ impl NeuralNetwork {
             input_neurons: HashSet::new(),
             output_neurons: HashSet::new(),
             connections: HashMap::new(),
+            mode: NetworkMode::Training,
         }
+    }
+
+    pub fn set_mode(&mut self, mode: NetworkMode) {
+        self.mode = mode;
     }
 
     pub fn add_neuron(&mut self, neuron: Neuron) -> u32 {
@@ -318,7 +330,7 @@ fn create_input_neurons(net: &mut NeuralNetwork, input_neurons: u32) -> f32 {
                 x: i as f32 - offset,
                 y: 0.0,
             },
-            inner_state: 0.0,
+            bias: 0.0,
             neuron_type: NeuronType::Input,
             number_connections: 0,
         };
@@ -340,7 +352,7 @@ fn create_output_neurons(net: &mut NeuralNetwork, output_neurons: u32) -> f32 {
                 x: i as f32 - offset,
                 y: y_pos,
             },
-            inner_state: 0.0,
+            bias: 0.0,
             neuron_type: NeuronType::Output,
             number_connections: 0,
         };
@@ -375,7 +387,7 @@ fn create_hidden_neurons(
             let neuron = Neuron {
                 threshold: 0.5,
                 position: generate_position(i, -100, 100, &mut rng),
-                inner_state: 0.0,
+                bias: 0.0,
                 neuron_type: NeuronType::Hidden,
                 number_connections: 0,
             };
