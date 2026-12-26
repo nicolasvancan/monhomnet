@@ -7,12 +7,11 @@ use std::{
 // Constants for the neural network
 // Regarding connections
 use super::neuron::{Neuron, NeuronType, Synapse};
-use super::space::Position;
+use super::space::{Position, Space};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
 const MAX_DISTANCE: f32 = 100.0; // Maximum distance for synapse connection
 const MAX_CONNECTIONS: usize = 100; // Maximum number of connections per neuron
-const DEFAULT_CREATION_WEIGHT: f32 = 0.5; // Default weight for synapse creation
 const MIN_CONNECTION_WEIGHT: f32 = 0.1; // Minimum weight for synapse creation
 const MAX_CONNECTION_WEIGHT: f32 = 1.0; // Maximum weight for synapse creation
 
@@ -28,6 +27,7 @@ pub struct NeuralNetwork {
     output_neurons: HashSet<u32>,
     connections: HashMap<u32, Vec<u32>>, // A map that holds the connections between neurons, where the key is the source neuron and the value is a vector of target neurons
     mode: NetworkMode,
+    space: Space,
 }
 
 impl NeuralNetwork {
@@ -39,6 +39,7 @@ impl NeuralNetwork {
             output_neurons: HashSet::new(),
             connections: HashMap::new(),
             mode: NetworkMode::Training,
+            space: Space::new(MAX_DISTANCE, Position::new(0.0, 0.0)),
         }
     }
 
@@ -88,7 +89,7 @@ impl NeuralNetwork {
                 continue;
             }
 
-            if neuron.is_reachable(&self.neurons[i], MAX_DISTANCE) {
+            if neuron.is_reachable(&self.neurons[i], self.space.max_neuron_reach()) {
                 if reachable.len() >= MAX_CONNECTIONS {
                     break;
                 }
@@ -130,6 +131,16 @@ impl NeuralNetwork {
                 self.neurons[target_id as usize].number_connections += 1;
             }
         }
+    }
+
+    // Forward:
+    // Computes output from input neurons
+    pub fn forward(&self, input: Vec<f32>) -> Vec<f32> {
+        if self.neurons.is_empty() {
+            return vec![];
+        }
+
+        return input.clone();
     }
 
     // Builds a self-contained HTML page that draws the network in 3D
@@ -322,14 +333,20 @@ draw();
 // The point of training is to adjust the weights and the connections between neurons, so that the network can learn to produce the desired output for a given input.
 
 fn create_input_neurons(net: &mut NeuralNetwork, input_neurons: u32) -> f32 {
-    let offset = input_neurons as f32 * 0.5;
-    for i in 0..input_neurons {
+    let from = net.space.center_bottom().x - net.space.lenght * 0.05;
+    let to = net.space.center_bottom().x + net.space.lenght * 0.05;
+    let positions = net.space.generate_line_positions(
+        'x',
+        from,
+        to,
+        input_neurons,
+        net.space.center_bottom().y,
+    );
+    for i in 0..positions.len() {
+        let position = positions[i];
         let neuron = Neuron {
-            threshold: 0.5,
-            position: Position {
-                x: i as f32 - offset,
-                y: 0.0,
-            },
+            threshold: 0.0,
+            position: position,
             bias: 0.0,
             neuron_type: NeuronType::Input,
             number_connections: 0,
@@ -339,19 +356,20 @@ fn create_input_neurons(net: &mut NeuralNetwork, input_neurons: u32) -> f32 {
     }
 
     // y position of plane
-    0.0
+    net.space.center_bottom().y
 }
 
 fn create_output_neurons(net: &mut NeuralNetwork, output_neurons: u32) -> f32 {
-    let y_pos = 10.0 as f32 * MAX_DISTANCE;
-    let offset = (output_neurons as f32) * 0.5;
-    for i in 0..output_neurons {
+    let from = net.space.center_top().x - net.space.lenght * 0.05;
+    let to = net.space.center_top().x + net.space.lenght * 0.05;
+    let positions =
+        net.space
+            .generate_line_positions('x', from, to, output_neurons, net.space.center_top().y);
+    for i in 0..positions.len() {
+        let position = positions[i];
         let neuron = Neuron {
-            threshold: 0.5,
-            position: Position {
-                x: i as f32 - offset,
-                y: y_pos,
-            },
+            threshold: 0.0,
+            position: position,
             bias: 0.0,
             neuron_type: NeuronType::Output,
             number_connections: 0,
@@ -359,34 +377,47 @@ fn create_output_neurons(net: &mut NeuralNetwork, output_neurons: u32) -> f32 {
         let index = net.add_neuron(neuron);
         net.output_neurons.insert(index);
     }
-    y_pos // Y position of plane
+
+    // y position of plane
+    net.space.center_top().y
 }
 
-fn generate_position(batch_n: u32, min_limit: i32, max_limit: i32, rng: &mut StdRng) -> Position {
+fn generate_position(
+    max_distance: f32,
+    batch_n: u32,
+    min_limit: i32,
+    max_limit: i32,
+    rng: &mut StdRng,
+    offset: f32,
+) -> Position {
     let x: f32 = rng.random_range(min_limit..max_limit) as f32;
-    let y: f32 =
-        rng.random_range(batch_n as f32 * MAX_DISTANCE..(batch_n + 1) as f32 * MAX_DISTANCE) as f32;
+    let y: f32 = rng.random_range(
+        (batch_n as f32 * max_distance + offset)..(batch_n + 1) as f32 * max_distance + offset,
+    ) as f32;
 
     Position { x: x, y: y }
 }
 
-fn create_hidden_neurons(
-    net: &mut NeuralNetwork,
-    hidden_neurons: u32,
-    z_min: f32,
-    z_max: f32,
-    seed: u64,
-) {
-    let batches = ((z_max - z_min) / MAX_DISTANCE) as u32;
-
+fn create_hidden_neurons(net: &mut NeuralNetwork, hidden_neurons: u32, seed: u64) {
+    let y_min = net.space.center_bottom().y;
+    let y_max = net.space.center_top().y;
+    let batches = ((y_max - y_min) / net.space.max_neuron_reach()) as u32;
+    let limit = net.space.lenght / 2.0;
     let neuron_per_batch = hidden_neurons / batches as u32;
     let mut rng: StdRng = StdRng::seed_from_u64(seed);
     for i in 0..batches {
         for _j in 0..neuron_per_batch {
             // Create hidden neurons
             let neuron = Neuron {
-                threshold: 0.5,
-                position: generate_position(i, -100, 100, &mut rng),
+                threshold: 0.0,
+                position: generate_position(
+                    net.space.max_neuron_reach(),
+                    i,
+                    -limit as i32,
+                    limit as i32,
+                    &mut rng,
+                    y_min,
+                ),
                 bias: 0.0,
                 neuron_type: NeuronType::Hidden,
                 number_connections: 0,
@@ -406,9 +437,9 @@ pub fn create_network(
     let mut net = NeuralNetwork::new();
 
     // placeholder for placing inputs synapses
-    let z_min = create_input_neurons(&mut net, input_neurons);
-    let z_max = create_output_neurons(&mut net, output_neurons);
-    create_hidden_neurons(&mut net, hidden_neurons, z_min, z_max, seed);
+    create_input_neurons(&mut net, input_neurons);
+    create_output_neurons(&mut net, output_neurons);
+    create_hidden_neurons(&mut net, hidden_neurons, seed);
     net.create_synapses(synapses_percentage, seed);
     net
 }

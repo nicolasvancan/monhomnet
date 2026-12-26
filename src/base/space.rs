@@ -1,6 +1,8 @@
-use rand::{RngExt, SeedableRng, rngs::StdRng};
+use rand::{RngExt, SeedableRng, distr::Map, rngs::StdRng};
 use std::f32::consts::PI;
+
 // A neuron is placed in a 3D space, so we need a struct to represent its position
+#[derive(Copy, Clone)]
 pub struct Position {
     pub x: f32,
     pub y: f32,
@@ -24,42 +26,60 @@ fn test_distance_to_position() {
     assert!(a.distance_to_position(b) == (8.0 as f32).sqrt())
 }
 
+// The space is a square area with a center and a lenght (radius)
 pub struct Space {
-    radius: f32,
+    pub lenght: f32,
     center: Position,
-    cells: Vec<Position>,
 }
 
 impl Space {
-    pub fn new(radius: f32, center: Position) -> Self {
-        Space {
-            radius,
-            center,
-            cells: Vec::new(),
+    pub fn new(lenght: f32, center: Position) -> Self {
+        Space { lenght, center }
+    }
+
+    // Maximum distance a neuron can reach
+    // TODO: maybe make it configurable
+    pub fn max_neuron_reach(&self) -> f32 {
+        self.lenght * 0.3
+    }
+
+    pub fn center_top(&self) -> Position {
+        Position::new(self.center.x, self.center.y + self.lenght / 2.0)
+    }
+
+    pub fn center_bottom(&self) -> Position {
+        Position::new(self.center.x, self.center.y - self.lenght / 2.0)
+    }
+
+    pub fn generate_line_positions(
+        &self,
+        axys: char,
+        from: f32,
+        to: f32,
+        qtd: u32,
+        offset: f32,
+    ) -> Vec<Position> {
+        let dist = (to - from) / qtd as f32;
+        let mut out = Vec::new();
+        if axys == 'x' {
+            for i in 0..qtd {
+                let val = from + i as f32 * dist;
+                out.push(Position::new(val, offset));
+            }
+        } else {
+            for i in 0..qtd {
+                let val = from + i as f32 * dist;
+                out.push(Position::new(offset, val));
+            }
         }
+        out
     }
 
-    pub fn add_cell(&mut self, position: Position) -> usize {
-        self.cells.push(position);
-        self.cells.len() - 1
-    }
-
+    // Calculate whether or not the position is within the space bounds
+    // Check if position is inside the square
     pub fn is_within_bounds(&self, position: &Position) -> bool {
-        self.center.distance_to_position(position) <= self.radius
-    }
-
-    pub fn increase_radius(&mut self, increment: f32) {
-        self.radius += increment;
-    }
-
-    // Add cells on space edge, meaning that they are placed based on given angle
-    // Anglê 0 starts at the top of the centered space, where y = self.center.y + self.radius / 2
-    // and x = self.center.x, 180 will be at the bottom y = self.center.
-    pub fn generate_position_on_edge_space(&mut self, grad: f32) -> Position {
-        let angle: f32 = PI / 4.0;
-        let x = self.center.x + self.radius * angle.cos();
-        let y = self.center.y + self.radius * angle.sin();
-        Position::new(x, y)
+        (position.x - self.center.x).abs() <= self.lenght / 2.0
+            && (position.y - self.center.y).abs() <= self.lenght / 2.0
     }
 
     pub fn random_position_within_bounds(
@@ -68,26 +88,26 @@ impl Space {
         center: Position,
         range: f32,
     ) -> Position {
-        let x_min_bound = if center.x - range < self.center.x - self.radius {
-            self.center.x - self.radius
+        let x_min_bound = if center.x - range < self.center.x - self.lenght / 2.0 {
+            self.center.x - self.lenght / 2.0
         } else {
             center.x - range
         };
 
-        let x_max_bound = if center.x + range > self.center.x + self.radius {
-            self.center.x + self.radius
+        let x_max_bound = if center.x + range > self.center.x + self.lenght / 2.0 {
+            self.center.x + self.lenght / 2.0
         } else {
             center.x + range
         };
 
-        let y_min_bound = if center.y - range < self.center.y - self.radius {
-            self.center.y - self.radius
+        let y_min_bound = if center.y - range < self.center.y - self.lenght / 2.0 {
+            self.center.y - self.lenght / 2.0
         } else {
             center.y - range
         };
 
-        let y_max_bound = if center.y + range > self.center.y + self.radius {
-            self.center.y + self.radius
+        let y_max_bound = if center.y + range > self.center.y + self.lenght / 2.0 {
+            self.center.y + self.lenght / 2.0
         } else {
             center.y + range
         };
@@ -114,16 +134,4 @@ fn test_space() {
         Position::new(20.0, 25.0),
         15.0,
     )));
-
-    println!("{}", space.generate_position_on_edge_space(0.0).x);
-
-    assert!(
-        space.add_cell(space.random_position_within_bounds(
-            &mut rng,
-            Position::new(20.0, 25.0),
-            15.0,
-        )) == 0 as usize
-    );
-
-    assert!(space.generate_position_on_edge_space(0.0).x >= 0.0)
 }

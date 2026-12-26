@@ -13,7 +13,7 @@ pub struct Neuron {
     pub position: Position,
     pub bias: f32,
     pub neuron_type: NeuronType,
-    pub number_connections: u32, // Number of connections to other neuronsß
+    pub number_connections: u32, // Number of connections to other neurons
 }
 
 impl Neuron {
